@@ -90,7 +90,28 @@
     <h3 style="text-align:center">Pemindai QR</h3>
     <div id="reader"></div>
     <div id="status">Kamera siap digunakan.</div>
-    <button class="logout" onclick="logout()">KELUAR</button>
+<div style="margin-top:15px; text-align:center;">
+  <button onclick="bukaAbsensiManual()">
+    ABSENSI MANUAL
+  </button>
+</div>
+
+<div id="manualPanel" style="display:none; margin-top:15px;">
+  <h3>Absensi Manual Peserta</h3>
+
+  <select id="pilihPeserta" style="width:100%; padding:12px;">
+    <option value="">Memuat daftar peserta...</option>
+  </select>
+
+  <button onclick="kirimAbsensiManual()" style="margin-top:10px;">
+    CATAT KEHADIRAN
+  </button>
+
+  <button onclick="tutupAbsensiManual()" style="margin-top:10px;">
+    KEMBALI
+  </button>
+</div>    
+<button class="logout" onclick="logout()">KELUAR</button>
   </section>
 
   <div class="small">ABSENSI QR BAHASA ARAB SA</div>
@@ -244,7 +265,89 @@ async function prosesHasilScan(teksQR) {
   }
 }
 
-async function logout() {
+
+async function bukaAbsensiManual() {
+  if (!sesiAktif) {
+    alert("Silakan login kembali.");
+    return;
+  }
+
+  if (pemindai) {
+    try {
+      await pemindai.stop();
+      pemindai.clear();
+    } catch (e) {}
+
+    pemindai = null;
+  }
+
+  document.getElementById("reader").style.display = "none";
+  document.getElementById("manualPanel").style.display = "block";
+
+  const pilihan = document.getElementById("pilihPeserta");
+  pilihan.innerHTML = '<option value="">Memuat daftar peserta...</option>';
+
+  try {
+    const hasil = await kirimPermintaan({
+      aksi: "daftarPeserta",
+      sesi: sesiAktif
+    });
+
+    if (!hasil.ok) {
+      throw new Error(hasil.pesan || "Gagal memuat peserta.");
+    }
+
+    pilihan.innerHTML = '<option value="">-- Pilih Peserta --</option>';
+
+    hasil.peserta.forEach(peserta => {
+      const opsi = document.createElement("option");
+      opsi.value = peserta.id;
+      opsi.textContent = peserta.nama;
+      pilihan.appendChild(opsi);
+    });
+
+    if (hasil.peserta.length === 0) {
+      pilihan.innerHTML = '<option value="">Tidak ada peserta aktif.</option>';
+    }
+
+    tampilkanPesan("Silakan pilih nama peserta.");
+
+  } catch (error) {
+    pilihan.innerHTML = '<option value="">Gagal memuat peserta.</option>';
+    tampilkanPesan(error.message);
+  }
+}
+
+async function kirimAbsensiManual() {
+  const idPeserta = document.getElementById("pilihPeserta").value;
+
+  if (!idPeserta) {
+    alert("Silakan pilih peserta terlebih dahulu.");
+    return;
+  }
+
+  try {
+    const hasil = await kirimPermintaan({
+      aksi: "manual",
+      sesi: sesiAktif,
+      idPeserta: idPeserta
+    });
+
+    tampilkanPesan(hasil.pesan || "Permintaan selesai.");
+
+  } catch (error) {
+    tampilkanPesan(error.message);
+  }
+}
+
+async function tutupAbsensiManual() {
+  document.getElementById("manualPanel").style.display = "none";
+  document.getElementById("reader").style.display = "block";
+
+  await mulaiKamera();
+}
+
+  async function logout() {
   sesiAktif = "";
   sedangMengirim = false;
 
@@ -256,6 +359,8 @@ async function logout() {
     pemindai = null;
   }
 
+  document.getElementById("manualPanel").style.display = "none";
+  document.getElementById("reader").style.display = "block";
   document.getElementById("reader").innerHTML = "";
   document.getElementById("scannerPanel").style.display = "none";
   document.getElementById("loginPanel").style.display = "block";
