@@ -112,6 +112,7 @@ function tampilkanPesan(teks) {
   document.getElementById("status").textContent = teks;
 }
 
+
 function kirimPermintaan(data) {
   return new Promise((resolve, reject) => {
     const requestId = crypto.randomUUID();
@@ -135,8 +136,26 @@ function kirimPermintaan(data) {
 
     document.body.appendChild(form);
 
+    const pemeriksa = event => {
+      if (
+        event.origin !== "https://script.google.com" &&
+        event.origin !== "https://script.googleusercontent.com"
+      ) return;
+
+      if (!event.data || event.data.requestId !== requestId) return;
+
+      window.removeEventListener("message", pemeriksa);
+      clearTimeout(batasWaktu);
+      permintaanAktif = "";
+      form.remove();
+      resolve(event.data);
+    };
+
+    window.addEventListener("message", pemeriksa);
+
     batasWaktu = setTimeout(() => {
       if (permintaanAktif === requestId) {
+        window.removeEventListener("message", pemeriksa);
         permintaanAktif = "";
         form.remove();
         reject(new Error("Waktu tunggu habis. Periksa koneksi internet."));
@@ -144,30 +163,8 @@ function kirimPermintaan(data) {
     }, 25000);
 
     form.submit();
-
-    setTimeout(() => form.remove(), 30000);
-
-    const pemeriksa = event => {
-      const pemeriksa = event => {
-  if (!event.data || event.data.requestId !== requestId) return;
-
-  window.removeEventListener("message", pemeriksa);
-  clearTimeout(batasWaktu);
-  permintaanAktif = "";
-  resolve(event.data);
-};
-      if (!event.data || event.data.requestId !== requestId) return;
-
-      window.removeEventListener("message", pemeriksa);
-      clearTimeout(batasWaktu);
-      permintaanAktif = "";
-      resolve(event.data);
-    };
-
-    window.addEventListener("message", pemeriksa);
   });
 }
-
 async function login() {
   const password = document.getElementById("password").value;
   const tombol = document.getElementById("loginButton");
