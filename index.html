@@ -99,9 +99,18 @@
 <div id="manualPanel" style="display:none; margin-top:15px;">
   <h3>Absensi Manual Peserta</h3>
 
-  <select id="pilihPeserta" style="width:100%; padding:12px;">
-    <option value="">Memuat daftar peserta...</option>
-  </select>
+  <label for="idPesertaManual">ID_BA Peserta (6 angka)</label>
+
+<input
+  type="text"
+  id="idPesertaManual"
+  inputmode="numeric"
+  maxlength="6"
+  pattern="[0-9]{6}"
+  placeholder="Masukkan 6 angka ID_BA"
+  autocomplete="off"
+  style="width:100%; padding:12px; box-sizing:border-box;"
+>
 
   <button onclick="kirimAbsensiManual()" style="margin-top:10px;">
     CATAT KEHADIRAN
@@ -266,6 +275,7 @@ async function prosesHasilScan(teksQR) {
 }
 
 
+
 async function bukaAbsensiManual() {
   if (!sesiAktif) {
     alert("Silakan login kembali.");
@@ -284,47 +294,35 @@ async function bukaAbsensiManual() {
   document.getElementById("reader").style.display = "none";
   document.getElementById("manualPanel").style.display = "block";
 
-  const pilihan = document.getElementById("pilihPeserta");
-  pilihan.innerHTML = '<option value="">Memuat daftar peserta...</option>';
+  const input = document.getElementById("idPesertaManual");
+  input.value = "";
+  input.focus();
 
-  try {
-    const hasil = await kirimPermintaan({
-      aksi: "daftarPeserta",
-      sesi: sesiAktif
-    });
-
-    if (!hasil.ok) {
-      throw new Error(hasil.pesan || "Gagal memuat peserta.");
-    }
-
-    pilihan.innerHTML = '<option value="">-- Pilih Peserta --</option>';
-
-    hasil.peserta.forEach(peserta => {
-      const opsi = document.createElement("option");
-      opsi.value = peserta.id;
-      opsi.textContent = peserta.nama;
-      pilihan.appendChild(opsi);
-    });
-
-    if (hasil.peserta.length === 0) {
-      pilihan.innerHTML = '<option value="">Tidak ada peserta aktif.</option>';
-    }
-
-    tampilkanPesan("Silakan pilih nama peserta.");
-
-  } catch (error) {
-    pilihan.innerHTML = '<option value="">Gagal memuat peserta.</option>';
-    tampilkanPesan(error.message);
-  }
+  tampilkanPesan("Silakan masukkan ID_BA peserta.");
 }
 
-async function kirimAbsensiManual() {
-  const idPeserta = document.getElementById("pilihPeserta").value;
 
-  if (!idPeserta) {
-    alert("Silakan pilih peserta terlebih dahulu.");
+async function kirimAbsensiManual() {
+  const input = document.getElementById("idPesertaManual");
+  const idPeserta = input.value.trim();
+
+  if (!/^\d{6}$/.test(idPeserta)) {
+    alert("ID_BA harus terdiri dari tepat 6 angka.");
+    input.focus();
     return;
   }
+
+  if (!sesiAktif) {
+    alert("Sesi berakhir. Silakan login kembali.");
+    return;
+  }
+
+  const tombol = document.querySelector(
+    '#manualPanel button[onclick="kirimAbsensiManual()"]'
+  );
+
+  tombol.disabled = true;
+  tombol.textContent = "MEMERIKSA...";
 
   try {
     const hasil = await kirimPermintaan({
@@ -335,8 +333,17 @@ async function kirimAbsensiManual() {
 
     tampilkanPesan(hasil.pesan || "Permintaan selesai.");
 
+    if (hasil.ok) {
+      input.value = "";
+      input.focus();
+    }
+
   } catch (error) {
     tampilkanPesan(error.message);
+
+  } finally {
+    tombol.disabled = false;
+    tombol.textContent = "CATAT KEHADIRAN";
   }
 }
 
