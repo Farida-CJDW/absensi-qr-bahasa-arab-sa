@@ -1,0 +1,268 @@
+
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ABSENSI QR BAHASA ARAB SA</title>
+  <script src="https://unpkg.com/html5-qrcode"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 20px;
+      font-family: Arial, sans-serif;
+      background: #f1f5f9;
+      color: #172033;
+    }
+    .container {
+      max-width: 480px;
+      margin: 30px auto;
+      background: white;
+      padding: 24px;
+      border-radius: 16px;
+      box-shadow: 0 4px 18px rgba(0,0,0,.08);
+    }
+    h2 { text-align: center; font-size: 21px; }
+    .subtitle {
+      text-align: center;
+      color: #64748b;
+      font-size: 13px;
+      margin-bottom: 24px;
+    }
+    input, button {
+      width: 100%;
+      padding: 13px;
+      margin-top: 12px;
+      border-radius: 9px;
+      font-size: 15px;
+    }
+    input { border: 1px solid #cbd5e1; }
+    button {
+      border: 0;
+      background: #166534;
+      color: white;
+      font-weight: bold;
+      cursor: pointer;
+    }
+    button:disabled { opacity: .6; cursor: wait; }
+    #reader {
+      width: 100%;
+      margin-top: 18px;
+    }
+    #scannerPanel { display: none; }
+    #status {
+      margin-top: 16px;
+      padding: 13px;
+      border-radius: 9px;
+      background: #f1f5f9;
+      text-align: center;
+      font-size: 14px;
+      overflow-wrap: anywhere;
+    }
+    .logout { background: #b91c1c; }
+    .small {
+      text-align: center;
+      font-size: 12px;
+      color: #64748b;
+      margin-top: 18px;
+    }
+  </style>
+</head>
+<body>
+
+<div class="container">
+  <h2>ABSENSI QR<br>BAHASA ARAB SA</h2>
+  <div class="subtitle">Sistem Absensi Peserta Ekstrakurikuler</div>
+
+  <section id="loginPanel">
+    <h3>Login Petugas</h3>
+    <input
+      type="password"
+      id="password"
+      placeholder="Masukkan password aplikasi"
+      autocomplete="current-password"
+    >
+    <button id="loginButton" onclick="login()">MASUK</button>
+  </section>
+
+  <section id="scannerPanel">
+    <h3 style="text-align:center">Pemindai QR</h3>
+    <div id="reader"></div>
+    <div id="status">Kamera siap digunakan.</div>
+    <button class="logout" onclick="logout()">KELUAR</button>
+  </section>
+
+  <div class="small">ABSENSI QR BAHASA ARAB SA</div>
+</div>
+
+<iframe name="hasilFrame" id="hasilFrame" style="display:none"></iframe>
+
+<script>
+const URL_APPS_SCRIPT =
+  "https://script.google.com/macros/s/AKfycbzN2I04PAPje0k15YUWp951BGghodBSGMjR2H4BOafINLJ4vDcQ3ZX9lQ7g6AfKZo4P/exec";
+
+let sesiAktif = "";
+let pemindai = null;
+let sedangMengirim = false;
+let permintaanAktif = "";
+let batasWaktu = null;
+
+function tampilkanPesan(teks) {
+  document.getElementById("status").textContent = teks;
+}
+
+function kirimPermintaan(data) {
+  return new Promise((resolve, reject) => {
+    const requestId = crypto.randomUUID();
+    permintaanAktif = requestId;
+
+    const form = document.createElement("form");
+    form.method = "POST";
+    form.action = URL_APPS_SCRIPT;
+    form.target = "hasilFrame";
+    form.style.display = "none";
+
+    data.requestId = requestId;
+
+    Object.keys(data).forEach(kunci => {
+      const input = document.createElement("input");
+      input.type = "hidden";
+      input.name = kunci;
+      input.value = data[kunci];
+      form.appendChild(input);
+    });
+
+    document.body.appendChild(form);
+
+    batasWaktu = setTimeout(() => {
+      if (permintaanAktif === requestId) {
+        permintaanAktif = "";
+        form.remove();
+        reject(new Error("Waktu tunggu habis. Periksa koneksi internet."));
+      }
+    }, 25000);
+
+    form.submit();
+
+    setTimeout(() => form.remove(), 30000);
+
+    const pemeriksa = event => {
+      if (event.source !== document.getElementById("hasilFrame").contentWindow) return;
+      if (!event.data || event.data.requestId !== requestId) return;
+
+      window.removeEventListener("message", pemeriksa);
+      clearTimeout(batasWaktu);
+      permintaanAktif = "";
+      resolve(event.data);
+    };
+
+    window.addEventListener("message", pemeriksa);
+  });
+}
+
+async function login() {
+  const password = document.getElementById("password").value;
+  const tombol = document.getElementById("loginButton");
+
+  if (!password) {
+    alert("Silakan masukkan password.");
+    return;
+  }
+
+  tombol.disabled = true;
+  tombol.textContent = "MEMERIKSA...";
+
+  try {
+    const hasil = await kirimPermintaan({
+      aksi: "login",
+      password: password
+    });
+
+    if (hasil.ok) {
+      sesiAktif = hasil.sesi;
+      document.getElementById("loginPanel").style.display = "none";
+      document.getElementById("scannerPanel").style.display = "block";
+      tampilkanPesan(hasil.pesan);
+      await mulaiKamera();
+    } else {
+      alert(hasil.pesan || "Login gagal.");
+    }
+  } catch (error) {
+    alert(error.message);
+  } finally {
+    tombol.disabled = false;
+    tombol.textContent = "MASUK";
+  }
+}
+
+async function mulaiKamera() {
+  try {
+    pemindai = new Html5Qrcode("reader");
+
+    await pemindai.start(
+      { facingMode: "environment" },
+      {
+        fps: 10,
+        qrbox: { width: 230, height: 230 }
+      },
+      hasilQR => prosesHasilScan(hasilQR),
+      () => {}
+    );
+
+    tampilkanPesan("Kamera aktif. Silakan arahkan ke QR peserta.");
+  } catch (error) {
+    tampilkanPesan("Kamera tidak dapat dibuka: " + error);
+  }
+}
+
+async function prosesHasilScan(teksQR) {
+  if (sedangMengirim || !sesiAktif) return;
+
+  sedangMengirim = true;
+
+  try {
+    if (pemindai) pemindai.pause(true);
+    tampilkanPesan("QR terbaca. Sedang memproses...");
+
+    const hasil = await kirimPermintaan({
+      aksi: "scan",
+      sesi: sesiAktif,
+      qr: teksQR
+    });
+
+    tampilkanPesan(hasil.pesan || "Pemindaian selesai.");
+  } catch (error) {
+    tampilkanPesan(error.message);
+  } finally {
+    setTimeout(() => {
+      sedangMengirim = false;
+      if (pemindai && sesiAktif) {
+        try { pemindai.resume(); } catch (e) {}
+      }
+    }, 1800);
+  }
+}
+
+async function logout() {
+  sesiAktif = "";
+  sedangMengirim = false;
+
+  if (pemindai) {
+    try {
+      await pemindai.stop();
+      pemindai.clear();
+    } catch (e) {}
+    pemindai = null;
+  }
+
+  document.getElementById("reader").innerHTML = "";
+  document.getElementById("scannerPanel").style.display = "none";
+  document.getElementById("loginPanel").style.display = "block";
+  document.getElementById("password").value = "";
+  tampilkanPesan("Anda telah keluar.");
+}
+</script>
+
+</body>
+</html>
