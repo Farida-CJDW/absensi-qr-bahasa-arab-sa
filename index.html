@@ -137,10 +137,6 @@ function kirimPermintaan(data) {
     document.body.appendChild(form);
 
     const pemeriksa = event => {
-      if (
-        event.origin !== "https://script.google.com" &&
-        event.origin !== "https://script.googleusercontent.com"
-      ) return;
 
       if (!event.data || event.data.requestId !== requestId) return;
 
