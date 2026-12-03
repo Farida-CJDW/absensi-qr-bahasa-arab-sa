@@ -148,7 +148,14 @@ function kirimPermintaan(data) {
     setTimeout(() => form.remove(), 30000);
 
     const pemeriksa = event => {
-      if (event.source !== document.getElementById("hasilFrame").contentWindow) return;
+      const pemeriksa = event => {
+  if (!event.data || event.data.requestId !== requestId) return;
+
+  window.removeEventListener("message", pemeriksa);
+  clearTimeout(batasWaktu);
+  permintaanAktif = "";
+  resolve(event.data);
+};
       if (!event.data || event.data.requestId !== requestId) return;
 
       window.removeEventListener("message", pemeriksa);
