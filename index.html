@@ -377,6 +377,16 @@ async function tutupAbsensiManual() {
   tampilkanPesan("Anda telah keluar.");
 }
 </script>
-
+<script>
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", function () {
+    navigator.serviceWorker.register(
+      "/absensi-qr-bahasa-arab-sa/service-worker.js"
+    ).catch(function (error) {
+      console.error("PWA Service Worker:", error);
+    });
+  });
+}
+</script>
 </body>
 </html>
